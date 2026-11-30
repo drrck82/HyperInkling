@@ -15,7 +15,9 @@ x-gpu: &gpu
       reservations:
         devices:
           - driver: nvidia
-            count: 1
+            # le-basement: GPU 1 only, by index. `count: 1` lets the nvidia runtime pick whichever
+            # GPU it likes - and GPU 0 (UUID GPU-0f1a8a63-...) is Strata's card with the expert arena.
+            device_ids: ['1']
             capabilities: [gpu]
 
 services:
@@ -61,6 +63,9 @@ services:
     environment:
       MODEL: /app/models/${CHECKPOINT:-Inkling-2-Mini-W4A16-g128-gptq}
       DFLASH2_MODEL: /app/models/Inkling-2-Mini-DFlash2
+      # Belt to device_ids' suspenders: pin by UUID, so a GPU reorder at boot (the 3090s do swap
+      # indices across kernels occasionally) still cannot land this on Strata's card.
+      NVIDIA_VISIBLE_DEVICES: GPU-1f339540-802b-ca4f-e075-1e5bb0b5d98a
       HOST: 0.0.0.0
       PORT: "8000"
       # All interfaces inside the container; DASH_BIND (BIND's value unless set) decides
@@ -78,6 +83,8 @@ services:
       - ./models:/app/models
       - jit-cache:/cache
     # Retries a crash; does not start at boot and does not retry a broken setup forever.
+    # le-basement: .env sets RESTART=no - this box must never take GPU 1 by itself (upstream's
+    # on-failure would bring it back after a `systemctl restart docker`, and GPU 0 is Strata).
     restart: "${RESTART:-on-failure:3}"
     logging:
       driver: json-file
